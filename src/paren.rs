@@ -1,0 +1,438 @@
+//! Parenthesis and bracket matching engine.
+//!
+//! Bracket pairs combine the lists from `scturtle/parenbot`, `shouya/parenbot-ex`,
+//! and `Nat-Lab/parenbot-telegram`, with tolerant stack matching inspired by
+//! `xiaq/parenbot` and mismatch detection from `Nat-Lab/parenbot-telegram`.
+
+use serde::{Deserialize, Serialize};
+
+/// Core opener/closer pairs (excluding ASCII `<` / `>`).
+const BASE_PAIRS: &[(char, char)] = &[
+    ('(', ')'),
+    ('[', ']'),
+    ('{', '}'),
+    ('（', '）'),
+    ('［', '］'),
+    ('｛', '｝'),
+    ('⦅', '⦆'),
+    ('〚', '〛'),
+    ('⦃', '⦄'),
+    ('“', '”'),
+    ('‘', '’'),
+    ('‹', '›'),
+    ('«', '»'),
+    ('「', '」'),
+    ('〈', '〉'),
+    ('《', '》'),
+    ('【', '】'),
+    ('〔', '〕'),
+    ('⦗', '⦘'),
+    ('『', '』'),
+    ('〖', '〗'),
+    ('〘', '〙'),
+    ('｢', '｣'),
+    ('⟦', '⟧'),
+    ('⟨', '⟩'),
+    ('⟪', '⟫'),
+    ('⟮', '⟯'),
+    ('⟬', '⟭'),
+    ('⌈', '⌉'),
+    ('⌊', '⌋'),
+    ('⦇', '⦈'),
+    ('⦉', '⦊'),
+    ('❛', '❜'),
+    ('❝', '❞'),
+    ('❨', '❩'),
+    ('❪', '❫'),
+    ('❴', '❵'),
+    ('❬', '❭'),
+    ('❮', '❯'),
+    ('❰', '❱'),
+    ('❲', '❳'),
+    ('⏜', '⏝'),
+    ('⎴', '⎵'),
+    ('⏞', '⏟'),
+    ('⏠', '⏡'),
+    ('﹁', '﹂'),
+    ('﹃', '﹄'),
+    ('︹', '︺'),
+    ('︻', '︼'),
+    ('︗', '︘'),
+    ('︿', '﹀'),
+    ('︽', '︾'),
+    ('﹇', '﹈'),
+    ('︷', '︸'),
+    // Additional pairs from Nat-Lab/parenbot-telegram
+    ('〝', '〞'),
+    ('︵', '︶'),
+    ('〈', '〉'),
+    ('⦑', '⦒'),
+    ('⧼', '⧽'),
+    ('﹙', '﹚'),
+    ('﹛', '﹜'),
+    ('﹝', '﹞'),
+    ('⁽', '⁾'),
+    ('₍', '₎'),
+    ('⦋', '⦌'),
+    ('⦍', '⦎'),
+    ('⦏', '⦐'),
+    ('⁅', '⁆'),
+    ('⸢', '⸣'),
+    ('⸤', '⸥'),
+    ('⟅', '⟆'),
+    ('⦓', '⦔'),
+    ('⦕', '⦖'),
+    ('⸦', '⸧'),
+    ('⸨', '⸩'),
+    ('｟', '｠'),
+    ('⧘', '⧙'),
+    ('⧚', '⧛'),
+    ('⸜', '⸝'),
+    ('⸌', '⸍'),
+    ('⸂', '⸃'),
+    ('⸄', '⸅'),
+    ('⸉', '⸊'),
+    ('᚛', '᚜'),
+    ('༺', '༻'),
+    ('༼', '༽'),
+];
+
+/// Options controlling how message text is preprocessed and matched.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MatchOptions {
+    /// Include ASCII `<` and `>` as brackets.
+    pub include_angle_brackets: bool,
+    /// Ignore `http://` and `https://` URLs.
+    pub ignore_urls: bool,
+    /// Ignore Markdown fenced and inline code spans.
+    pub ignore_code: bool,
+    /// Ignore common ASCII emoticons such as `:)` and `:(`.
+    pub ignore_emoticons: bool,
+    /// Maximum number of closing characters returned.
+    pub max_close_len: usize,
+}
+
+impl Default for MatchOptions {
+    fn default() -> Self {
+        Self {
+            include_angle_brackets: false,
+            ignore_urls: true,
+            ignore_code: true,
+            ignore_emoticons: true,
+            max_close_len: 64,
+        }
+    }
+}
+
+/// Result of inspecting a message for unclosed brackets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MatchOutcome {
+    /// No unclosed openers remain.
+    Balanced,
+    /// One or more openers remain unclosed with clean nesting.
+    Unclosed { closing: String },
+    /// One or more openers remain unclosed and mismatched/stray closers were seen.
+    Mismatched { closing: String },
+}
+
+fn closer_for(ch: char, include_angle: bool) -> Option<char> {
+    if include_angle && ch == '<' {
+        return Some('>');
+    }
+    BASE_PAIRS.iter().find(|&&(l, _)| l == ch).map(|&(_, r)| r)
+}
+
+fn opener_for(ch: char, include_angle: bool) -> Option<char> {
+    if include_angle && ch == '>' {
+        return Some('<');
+    }
+    BASE_PAIRS.iter().find(|&&(_, r)| r == ch).map(|&(l, _)| l)
+}
+
+/// Strip Matrix rich-reply fallback lines (`> ...` at the top of a message).
+pub fn strip_matrix_reply_fallback(text: &str) -> &str {
+    if !text.starts_with("> ") && text != ">" {
+        return text;
+    }
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with("> ") || line == ">\n" || line == ">" {
+            offset += line.len();
+        } else if line == "\n" || line == "\r\n" {
+            offset += line.len();
+            break;
+        } else {
+            break;
+        }
+    }
+    &text[offset..]
+}
+
+fn strip_code(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let len = chars.len();
+    let mut i = 0;
+    while i < len {
+        if chars[i] == '`' {
+            let mut ticks = 0;
+            while i + ticks < len && chars[i + ticks] == '`' {
+                ticks += 1;
+            }
+            // Look for a matching closing run of the same backtick length.
+            let mut j = i + ticks;
+            let mut found = None;
+            while j + ticks <= len {
+                if chars[j..j + ticks].iter().all(|&c| c == '`') {
+                    found = Some(j + ticks);
+                    break;
+                }
+                j += 1;
+            }
+            if let Some(end) = found {
+                out.push(' ');
+                i = end;
+            } else {
+                // Unclosed backtick run; keep literal characters.
+                for _ in 0..ticks {
+                    out.push('`');
+                }
+                i += ticks;
+            }
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn strip_urls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(pos) = rest.find("http://").or_else(|| rest.find("https://")) {
+        // Pick whichever appears earliest.
+        let pos = match (rest.find("http://"), rest.find("https://")) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) => a,
+            (None, Some(b)) => b,
+            (None, None) => pos,
+        };
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos..];
+        let end = after.find(char::is_whitespace).unwrap_or(after.len());
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+const EMOTICONS: &[&str] = &[
+    ":-(", ":-)", ";-(", ";-)", "=-)", "=-(", ":'(", ":')", ":-D", ":-[", ":-]", "8-)", "B-)",
+    ":(", ":)", ";(", ";)", "=(", "=)", "8)", "8(", "B)", "(: ", "):", "(:", "):",
+];
+
+fn is_emoticon_boundary(ch: Option<char>) -> bool {
+    match ch {
+        None => true,
+        Some(c) => c.is_whitespace() || matches!(c, ',' | '.' | '!' | '?' | '~'),
+    }
+}
+
+fn strip_emoticons(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut idx = 0;
+    while idx < text.len() {
+        let prev = text[..idx].chars().next_back();
+        let rest = &text[idx..];
+        let mut matched = None;
+        if is_emoticon_boundary(prev) {
+            for &emo in EMOTICONS {
+                let emo = emo.trim();
+                if let Some(stripped) = rest.strip_prefix(emo) {
+                    let next = stripped.chars().next();
+                    if is_emoticon_boundary(next) {
+                        matched = Some(emo.len());
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(mlen) = matched {
+            out.push(' ');
+            idx += mlen;
+        } else {
+            let ch = rest.chars().next().unwrap();
+            out.push(ch);
+            idx += ch.len_utf8();
+        }
+    }
+    out
+}
+
+/// Inspect `text` and return any closing brackets needed.
+pub fn match_parens(text: &str, opts: &MatchOptions) -> MatchOutcome {
+    let mut cleaned = strip_matrix_reply_fallback(text).to_string();
+    if opts.ignore_code {
+        cleaned = strip_code(&cleaned);
+    }
+    if opts.ignore_urls {
+        cleaned = strip_urls(&cleaned);
+    }
+    if opts.ignore_emoticons {
+        cleaned = strip_emoticons(&cleaned);
+    }
+
+    let chars: Vec<char> = cleaned.chars().collect();
+    let mut stack: Vec<char> = Vec::new();
+    let mut mismatched = false;
+
+    for (idx, &ch) in chars.iter().enumerate() {
+        // Ignore right single quotation mark used as an English apostrophe (e.g. don’t).
+        if ch == '’' {
+            let prev_alpha = idx > 0 && chars[idx - 1].is_alphabetic();
+            let next_alpha = idx + 1 < chars.len() && chars[idx + 1].is_alphabetic();
+            if prev_alpha && next_alpha {
+                continue;
+            }
+        }
+
+        if let Some(expected_closer) = closer_for(ch, opts.include_angle_brackets) {
+            stack.push(expected_closer);
+        } else if opener_for(ch, opts.include_angle_brackets).is_some() {
+            if stack.last().copied() == Some(ch) {
+                stack.pop();
+            } else {
+                mismatched = true;
+                // Tolerant pop (from xiaq/parenbot): remove the nearest matching opener if present.
+                if let Some(pos) = stack.iter().rposition(|&c| c == ch) {
+                    stack.remove(pos);
+                }
+            }
+        }
+    }
+
+    if stack.is_empty() {
+        return MatchOutcome::Balanced;
+    }
+
+    let closing: String = stack
+        .into_iter()
+        .rev()
+        .take(opts.max_close_len)
+        .collect();
+
+    if mismatched {
+        MatchOutcome::Mismatched { closing }
+    } else {
+        MatchOutcome::Unclosed { closing }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closes_simple_unmatched_parens() {
+        let opts = MatchOptions::default();
+        assert_eq!(
+            match_parens("补全我啊(", &opts),
+            MatchOutcome::Unclosed {
+                closing: ")".into()
+            }
+        );
+        assert_eq!(
+            match_parens("hello （世界 【test", &opts),
+            MatchOutcome::Unclosed {
+                closing: "】）".into()
+            }
+        );
+    }
+
+    #[test]
+    fn balanced_text_returns_balanced() {
+        let opts = MatchOptions::default();
+        assert_eq!(match_parens("(hello [world])", &opts), MatchOutcome::Balanced);
+        assert_eq!(match_parens("no brackets at all", &opts), MatchOutcome::Balanced);
+        assert_eq!(match_parens("stray closer only)", &opts), MatchOutcome::Balanced);
+    }
+
+    #[test]
+    fn detects_mismatched_nesting() {
+        let opts = MatchOptions::default();
+        assert_eq!(
+            match_parens("([)", &opts),
+            MatchOutcome::Mismatched {
+                closing: "]".into()
+            }
+        );
+        assert_eq!(
+            match_parens(") (", &opts),
+            MatchOutcome::Mismatched {
+                closing: ")".into()
+            }
+        );
+    }
+
+    #[test]
+    fn ignores_matrix_reply_fallback() {
+        let opts = MatchOptions::default();
+        let body = "> <@alice:example.org> 补全我啊(\n\nthanks!";
+        assert_eq!(match_parens(body, &opts), MatchOutcome::Balanced);
+    }
+
+    #[test]
+    fn ignores_urls_code_and_emoticons() {
+        let opts = MatchOptions::default();
+        assert_eq!(
+            match_parens("see https://en.wikipedia.org/wiki/Foo_(bar for details", &opts),
+            MatchOutcome::Balanced
+        );
+        assert_eq!(
+            match_parens("call `foo(bar` and ```rust\nfn x(\n```", &opts),
+            MatchOutcome::Balanced
+        );
+        assert_eq!(match_parens("oh no :(", &opts), MatchOutcome::Balanced);
+        assert_eq!(match_parens("yay :)", &opts), MatchOutcome::Balanced);
+    }
+
+    #[test]
+    fn handles_curly_apostrophe_without_false_mismatch() {
+        let opts = MatchOptions::default();
+        assert_eq!(
+            match_parens("(don’t forget", &opts),
+            MatchOutcome::Unclosed {
+                closing: ")".into()
+            }
+        );
+    }
+
+    #[test]
+    fn respects_angle_bracket_option() {
+        let mut opts = MatchOptions::default();
+        assert_eq!(match_parens("a < b", &opts), MatchOutcome::Balanced);
+        opts.include_angle_brackets = true;
+        assert_eq!(
+            match_parens("a < b", &opts),
+            MatchOutcome::Unclosed {
+                closing: ">".into()
+            }
+        );
+    }
+
+    #[test]
+    fn truncates_to_max_close_len() {
+        let opts = MatchOptions {
+            max_close_len: 3,
+            ..Default::default()
+        };
+        assert_eq!(
+            match_parens("((((((", &opts),
+            MatchOutcome::Unclosed {
+                closing: ")))".into()
+            }
+        );
+    }
+}

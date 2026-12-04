@@ -1,0 +1,66 @@
+[matrix]
+homeserver = "https://matrix.example.org"
+
+# Authenticate with either an existing access_token or username + password.
+# When using username + password, the session is persisted in data_dir/session.json.
+username = "parenbot"
+password = "change-me"
+# access_token = "syt_..."
+
+# Directory for persisted sync token (state.json) and login session (session.json).
+data_dir = "/data"
+
+# Optional display name set on startup.
+# display_name = "parenbot"
+
+# Long-poll timeout in milliseconds for /_matrix/client/v3/sync.
+sync_timeout_ms = 30000
+
+[bot]
+# Automatically accept room invitations.
+auto_join = true
+
+# Send replies as Matrix rich replies (m.in_reply_to) to the triggering message.
+reply_to_event = true
+
+# Message type for bot replies: "m.text" or "m.notice".
+reply_msgtype = "m.text"
+
+# Ignore messages sent as m.notice (standard bot-to-bot loop prevention).
+ignore_notices = true
+
+# Ignore edited messages (m.replace).
+ignore_edits = true
+
+# Optional room allowlist (empty = all joined rooms).
+allowed_rooms = []
+
+# Rooms to never reply in.
+ignored_rooms = []
+
+# Additional Matrix user IDs to ignore (the bot always ignores itself).
+ignored_users = []
+
+[matching]
+# Include ASCII angle brackets < > (disabled by default to avoid arrows/math/HTML).
+include_angle_brackets = false
+
+# Strip URLs, Markdown code blocks/inline code, Matrix reply fallbacks, and emoticons.
+ignore_urls = true
+ignore_code = true
+ignore_emoticons = true
+
+# Maximum number of closing brackets to emit in one reply (prevents spam).
+max_close_len = 64
+
+[faces]
+# Optional custom templates using {close} as the placeholder.
+# Leave commented out to use the built-in kaomoji pools.
+# unclosed = [
+#   "{close} ○(￣□￣○)",
+#   "{close} (੭ꐦ •̀Д•́ )੭",
+# ]
+# mismatched = [
+#   "(╯°□°）╯ {close}",
+#   "(੭ꐦ •̀Д•́ )੭ {close}",
+# ]
