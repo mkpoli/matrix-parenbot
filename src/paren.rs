@@ -95,6 +95,13 @@ const BASE_PAIRS: &[(char, char)] = &[
     ('᚛', '᚜'),
     ('༺', '༻'),
     ('༼', '༽'),
+    // Additional Unicode Ps/Pe & Pi/Pf pairs (including ornate & supplemental brackets)
+    ('⸠', '⸡'),
+    ('⹕', '⹖'),
+    ('⹗', '⹘'),
+    ('⹙', '⹚'),
+    ('⹛', '⹜'),
+    ('﴾', '﴿'),
 ];
 
 /// Options controlling how message text is preprocessed and matched.
@@ -347,6 +354,18 @@ mod tests {
             match_parens("hello （世界 【test", &opts),
             MatchOutcome::Unclosed {
                 closing: "】）".into()
+            }
+        );
+        assert_eq!(
+            match_parens("草﴾", &opts),
+            MatchOutcome::Unclosed {
+                closing: "﴿".into()
+            }
+        );
+        assert_eq!(
+            match_parens("⹕test⹙", &opts),
+            MatchOutcome::Unclosed {
+                closing: "⹚⹖".into()
             }
         );
     }
