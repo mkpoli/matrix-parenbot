@@ -114,6 +114,8 @@ const BASE_PAIRS: &[(char, char)] = &[
     ('⎧', '⎫'),
     ('⎨', '⎬'),
     ('⎩', '⎭'),
+    ('⎰', '⎱'),
+    ('⟔', '⟓'),
 ];
 
 /// Options controlling how message text is preprocessed and matched.
@@ -128,6 +130,8 @@ pub struct MatchOptions {
     pub ignore_code: bool,
     /// Ignore common ASCII emoticons such as `:)` and `:(`.
     pub ignore_emoticons: bool,
+    /// Also emit matching openers for stray unmatched closing brackets (e.g. `等着︶` -> `︵`).
+    pub close_unmatched_closers: bool,
     /// Maximum number of closing characters returned.
     pub max_close_len: usize,
 }
@@ -139,6 +143,7 @@ impl Default for MatchOptions {
             ignore_urls: true,
             ignore_code: true,
             ignore_emoticons: true,
+            close_unmatched_closers: true,
             max_close_len: 64,
         }
     }
@@ -290,7 +295,31 @@ fn strip_emoticons(text: &str) -> String {
     out
 }
 
-/// Inspect `text` and return any closing brackets needed.
+fn strip_list_markers(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_start_matches([' ', '\t']);
+        let prefix_len = line.len() - trimmed.len();
+        let bytes = trimmed.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() && bytes[i].is_ascii_alphanumeric() && i < 4 {
+            i += 1;
+        }
+        if i > 0
+            && i < bytes.len()
+            && bytes[i] == b')'
+            && (i + 1 == bytes.len() || bytes[i + 1].is_ascii_whitespace())
+        {
+            out.push_str(&line[..prefix_len]);
+            out.push_str(&trimmed[i + 1..]);
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// Inspect `text` and return any closing/opening brackets needed.
 pub fn match_parens(text: &str, opts: &MatchOptions) -> MatchOutcome {
     let mut cleaned = strip_matrix_reply_fallback(text).to_string();
     if opts.ignore_code {
@@ -302,9 +331,13 @@ pub fn match_parens(text: &str, opts: &MatchOptions) -> MatchOutcome {
     if opts.ignore_emoticons {
         cleaned = strip_emoticons(&cleaned);
     }
+    if opts.close_unmatched_closers {
+        cleaned = strip_list_markers(&cleaned);
+    }
 
     let chars: Vec<char> = cleaned.chars().collect();
     let mut stack: Vec<char> = Vec::new();
+    let mut missing_openers: Vec<char> = Vec::new();
     let mut mismatched = false;
 
     for (idx, &ch) in chars.iter().enumerate() {
@@ -319,7 +352,7 @@ pub fn match_parens(text: &str, opts: &MatchOptions) -> MatchOutcome {
 
         if let Some(expected_closer) = closer_for(ch, opts.include_angle_brackets) {
             stack.push(expected_closer);
-        } else if opener_for(ch, opts.include_angle_brackets).is_some() {
+        } else if let Some(expected_opener) = opener_for(ch, opts.include_angle_brackets) {
             if stack.last().copied() == Some(ch) {
                 stack.pop();
             } else {
@@ -327,18 +360,21 @@ pub fn match_parens(text: &str, opts: &MatchOptions) -> MatchOutcome {
                 // Tolerant pop (from xiaq/parenbot): remove the nearest matching opener if present.
                 if let Some(pos) = stack.iter().rposition(|&c| c == ch) {
                     stack.remove(pos);
+                } else if opts.close_unmatched_closers {
+                    missing_openers.push(expected_opener);
                 }
             }
         }
     }
 
-    if stack.is_empty() {
+    if stack.is_empty() && missing_openers.is_empty() {
         return MatchOutcome::Balanced;
     }
 
-    let closing: String = stack
+    let closing: String = missing_openers
         .into_iter()
         .rev()
+        .chain(stack.into_iter().rev())
         .take(opts.max_close_len)
         .collect();
 
@@ -387,7 +423,29 @@ mod tests {
         let opts = MatchOptions::default();
         assert_eq!(match_parens("(hello [world])", &opts), MatchOutcome::Balanced);
         assert_eq!(match_parens("no brackets at all", &opts), MatchOutcome::Balanced);
-        assert_eq!(match_parens("stray closer only)", &opts), MatchOutcome::Balanced);
+        assert_eq!(match_parens("1) first item\n2) second", &opts), MatchOutcome::Balanced);
+    }
+
+    #[test]
+    fn closes_stray_closing_brackets() {
+        let opts = MatchOptions::default();
+        assert_eq!(
+            match_parens("等着︶", &opts),
+            MatchOutcome::Mismatched {
+                closing: "︵".into()
+            }
+        );
+        assert_eq!(
+            match_parens("stray closer only)", &opts),
+            MatchOutcome::Mismatched {
+                closing: "(".into()
+            }
+        );
+        let opts_off = MatchOptions {
+            close_unmatched_closers: false,
+            ..Default::default()
+        };
+        assert_eq!(match_parens("等着︶", &opts_off), MatchOutcome::Balanced);
     }
 
     #[test]
@@ -402,7 +460,13 @@ mod tests {
         assert_eq!(
             match_parens(") (", &opts),
             MatchOutcome::Mismatched {
-                closing: ")".into()
+                closing: "()".into()
+            }
+        );
+        assert_eq!(
+            match_parens("）（", &opts),
+            MatchOutcome::Mismatched {
+                closing: "（）".into()
             }
         );
     }

@@ -53,6 +53,9 @@ ignore_urls = true
 ignore_code = true
 ignore_emoticons = true
 
+# Also emit matching openers for stray unmatched closing brackets (e.g. "等着︶" -> "︵").
+close_unmatched_closers = true
+
 # Maximum number of closing brackets to emit in one reply (prevents spam).
 max_close_len = 64
 
