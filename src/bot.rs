@@ -155,6 +155,42 @@ impl MatrixClient {
         Ok(())
     }
 
+    async fn list_public_rooms(&self) -> Result<Vec<String>> {
+        let mut rooms = Vec::new();
+        let mut since: Option<String> = None;
+        loop {
+            let mut url = self.url("/_matrix/client/v3/publicRooms?limit=100");
+            if let Some(ref token) = since {
+                url.push_str(&format!("&since={}", urlencoding::encode(token)));
+            }
+            let resp = self
+                .http
+                .get(&url)
+                .bearer_auth(&self.access_token)
+                .send()
+                .await
+                .context("publicRooms request failed")?;
+            if !resp.status().is_success() {
+                let status = resp.status();
+                let text = resp.text().await.unwrap_or_default();
+                bail!("publicRooms failed ({status}): {text}");
+            }
+            let body: Value = resp.json().await.context("failed to decode publicRooms")?;
+            if let Some(chunk) = body.get("chunk").and_then(Value::as_array) {
+                for entry in chunk {
+                    if let Some(room_id) = entry.get("room_id").and_then(Value::as_str) {
+                        rooms.push(room_id.to_string());
+                    }
+                }
+            }
+            match body.get("next_batch").and_then(Value::as_str) {
+                Some(next) if !next.is_empty() => since = Some(next.to_string()),
+                _ => break,
+            }
+        }
+        Ok(rooms)
+    }
+
     async fn send_message(&self, room_id: &str, body: &Value) -> Result<()> {
         let rid = urlencoding::encode(room_id);
         let txn_id = next_txn_id();
@@ -206,6 +242,22 @@ pub async fn run(config: Config) -> Result<()> {
         && let Err(err) = client.set_display_name(name).await
     {
         warn!(error = %err, "failed to set display name");
+    }
+
+    if config.bot.join_public_rooms {
+        match client.list_public_rooms().await {
+            Ok(rooms) => {
+                for room_id in rooms {
+                    if !room_allowed(&config, &room_id) {
+                        continue;
+                    }
+                    if let Err(err) = client.join_room(&room_id).await {
+                        warn!(room_id = %room_id, error = %err, "failed to join public room");
+                    }
+                }
+            }
+            Err(err) => warn!(error = %err, "failed to list public rooms"),
+        }
     }
 
     let state_file = config.matrix.data_dir.join("state.json");

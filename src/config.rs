@@ -45,6 +45,7 @@ fn default_sync_timeout_ms() -> u64 {
 #[serde(default)]
 pub struct BotConfig {
     pub auto_join: bool,
+    pub join_public_rooms: bool,
     pub reply_to_event: bool,
     pub reply_msgtype: ReplyMsgType,
     pub ignore_notices: bool,
@@ -75,6 +76,7 @@ impl Default for BotConfig {
     fn default() -> Self {
         Self {
             auto_join: true,
+            join_public_rooms: false,
             reply_to_event: true,
             reply_msgtype: ReplyMsgType::Text,
             ignore_notices: true,

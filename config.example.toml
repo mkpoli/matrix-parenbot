@@ -20,6 +20,9 @@ sync_timeout_ms = 30000
 # Automatically accept room invitations.
 auto_join = true
 
+# Join every room listed in the homeserver's public room directory on startup.
+join_public_rooms = false
+
 # Send replies as Matrix rich replies (m.in_reply_to) to the triggering message.
 reply_to_event = true
 
