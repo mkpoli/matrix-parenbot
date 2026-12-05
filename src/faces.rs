@@ -6,10 +6,12 @@ use crate::paren::MatchOutcome;
 
 /// Default kaomoji templates for cleanly unclosed brackets.
 pub const DEFAULT_UNCLOSED_FACES: &[&str] = &[
+    // Classics from parenbot lineage
     "{close} ○(￣□￣○)",
     "{close} ○(￣^￣○)",
     "{close} (੭ꐦ •̀Д•́ )੭",
     "{close} (╯°□°）╯",
+    // Annoyed / exasperated / glaring
     "{close} (ノಠ益ಠ)ノ",
     "{close} (╬▔皿▔)╯",
     "{close} (ง •̀_•́)ง",
@@ -21,6 +23,31 @@ pub const DEFAULT_UNCLOSED_FACES: &[&str] = &[
     "{close} ( ˘•ω•˘ )",
     "{close} (っ °Д °;)っ",
     "{close} _(┐「ε:)_",
+    "{close} ( ｰ̀εｰ́ )",
+    "{close} (눈_눈)",
+    "{close} (╬ Ò ‸ Ó)",
+    "{close} (ﾒ` ﾛ ´)",
+    "{close} (￣ヘ￣)",
+    "{close} (＃`Д´)",
+    "{close} ( `д´)",
+    "{close} (・`ω´・)",
+    "{close} ٩(╬ఠ༬ఠ)و",
+    // Shrugging / tired / dutiful helper
+    "{close} ╮(￣▽￣)╭",
+    "{close} ¯\\_(ツ)_/¯",
+    "{close} (´-ι_-｀)",
+    "{close} (´･_･`)",
+    "{close} (´Д｀)",
+    "{close} (-_-;)",
+    "{close} (゜-゜)",
+    "{close} (°_°)",
+    "{close} (｡•́︿•̀｡)",
+    "{close} (´；ω；`)",
+    "{close} (っ˘̩╭╮˘̩)っ",
+    "{close} ʕ•̀ω•́ʔ✧",
+    "{close} (๑•̀ㅂ•́)و✧",
+    "{close} ( •̀ ω •́ )y",
+    "{close} (￣^￣)ゞ",
 ];
 
 /// Default kaomoji templates for mismatched or interleaved brackets.
@@ -32,6 +59,19 @@ pub const DEFAULT_MISMATCHED_FACES: &[&str] = &[
     "(╬ಠ益ಠ) {close}",
     "ヽ( `д´*)ノ {close}",
     "(┛◉Д◉)┛彡 {close}",
+    "(ノ｀Д´)ノ彡 {close}",
+    "(╯‵□′)╯︵ {close}",
+    "(┛✧Д✧))┛彡 {close}",
+    "(ノ#-_-)ノ {close}",
+    "┻━┻ ︵ヽ(`Д´)ﾉ︵ {close}",
+    "(っ'-')╮=͟͟͞͞ {close}",
+    "(╬ Ò ‸ Ó) {close}",
+    "٩(╬ఠ༬ఠ)و {close}",
+    "(ﾒ` ﾛ ´) {close}",
+    "(＃`Д´) {close}",
+    "(；￣Д￣) {close}",
+    "(￣□￣;)!! {close}",
+    "Σ(°△°|||) {close}",
 ];
 
 /// Configurable kaomoji pools. Each template uses `{close}` as the placeholder.
@@ -88,6 +128,10 @@ mod tests {
     #[test]
     fn default_pools_include_classic_and_requested_faces() {
         let faces = FaceConfig::default();
+        assert!(faces.unclosed.len() >= 30);
+        assert!(faces.mismatched.len() >= 15);
+        assert!(faces.unclosed.iter().all(|f| f.contains("{close}")));
+        assert!(faces.mismatched.iter().all(|f| f.contains("{close}")));
         assert!(faces.unclosed.iter().any(|f| f.contains("○(￣□￣○)")));
         assert!(faces.unclosed.iter().any(|f| f.contains("(੭ꐦ •̀Д•́ )੭")));
         assert!(faces.mismatched.iter().any(|f| f.contains("(╯°□°）╯")));
