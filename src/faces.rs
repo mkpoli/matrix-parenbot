@@ -32,7 +32,23 @@ pub const DEFAULT_UNCLOSED_FACES: &[&str] = &[
     "{close} ( `д´)",
     "{close} (・`ω´・)",
     "{close} ٩(╬ఠ༬ఠ)و",
-    // Shrugging / tired / dutiful helper
+    "{close} (⇀‸↼‶)",
+    "{close} (¬､¬)",
+    "{close} (￣ー￣)",
+    "{close} (ー_ー)!!",
+    "{close} (；¬д¬)",
+    "{close} (╬ಠ益ಠ)",
+    "{close} (｀Д´*)",
+    "{close} (๑•̀д•́๑)",
+    "{close} ( º言º)",
+    "{close} (▼皿▼#)",
+    "{close} (｀ε´)",
+    "{close} ( ಠ_ಠ)",
+    "{close} (ಠ_ಠ)",
+    "{close} (ノД`)",
+    "{close} (´-ω-`)",
+    "{close} (￣ω￣;)",
+    // Shrugging / tired / dutiful helper / cute
     "{close} ╮(￣▽￣)╭",
     "{close} ¯\\_(ツ)_/¯",
     "{close} (´-ι_-｀)",
@@ -48,6 +64,33 @@ pub const DEFAULT_UNCLOSED_FACES: &[&str] = &[
     "{close} (๑•̀ㅂ•́)و✧",
     "{close} ( •̀ ω •́ )y",
     "{close} (￣^￣)ゞ",
+    "{close} (つд⊂)",
+    "{close} (つ﹏<)･ﾟ｡",
+    "{close} (｡•́_•̀｡)",
+    "{close} (´・ω・`)",
+    "{close} (´･ω･`)",
+    "{close} (o_O)",
+    "{close} (⊙_⊙;)",
+    "{close} (・_・;)",
+    "{close} (￣▽￣;)",
+    "{close} (；´∀｀)",
+    "{close} (´∀｀;)",
+    "{close} ┐(￣ヘ￣)┌",
+    "{close} ┐(´д｀)┌",
+    "{close} ╮(╯_╰)╭",
+    "{close} (っ´ω`c)",
+    "{close} (ง'̀-'́)ง",
+    "{close} ( •̀_•́ )",
+    "{close} (๑¯ω¯๑)",
+    "{close} ( ﾟдﾟ)",
+    "{close} (°ー°〃)",
+    "{close} (´_ゝ`)",
+    "{close} (¬_¬\")",
+    "{close} (；ﾟДﾟ)",
+    "{close} (ﾟДﾟ;)",
+    "{close} (っ´▽`)っ",
+    "{close} (*´Д｀*)",
+    "{close} ヾ(`Д´*)ノ",
 ];
 
 /// Default kaomoji templates for mismatched or interleaved brackets.
@@ -72,6 +115,21 @@ pub const DEFAULT_MISMATCHED_FACES: &[&str] = &[
     "(；￣Д￣) {close}",
     "(￣□￣;)!! {close}",
     "Σ(°△°|||) {close}",
+    "(╯°益°)╯彡 {close}",
+    "(ノ°Д°）ノ︵ {close}",
+    "(┛ಠ_ಠ)┛彡 {close}",
+    "(╯°A°)╯︵ {close}",
+    "ヽ(#`Д´)ﾉ {close}",
+    "(╬▔皿▔)╯ {close}",
+    "ヾ(｡｀Д´｡)ﾉ {close}",
+    "(｀皿´) {close}",
+    "Σ(ﾟДﾟ|||) {close}",
+    "( ºΔº ) {close}",
+    "ヽ(ｏ`皿′ｏ)ﾉ {close}",
+    "(┛❍ᴥ❍)┛彡 {close}",
+    "(╯°□°)╯︵ ┻━┻ {close}",
+    "┬─┬ノ( º _ ºノ) {close}",
+    "(ノ_<。) {close}",
 ];
 
 /// Configurable kaomoji pools. Each template uses `{close}` as the placeholder.
@@ -128,8 +186,8 @@ mod tests {
     #[test]
     fn default_pools_include_classic_and_requested_faces() {
         let faces = FaceConfig::default();
-        assert!(faces.unclosed.len() >= 30);
-        assert!(faces.mismatched.len() >= 15);
+        assert!(faces.unclosed.len() >= 80);
+        assert!(faces.mismatched.len() >= 30);
         assert!(faces.unclosed.iter().all(|f| f.contains("{close}")));
         assert!(faces.mismatched.iter().all(|f| f.contains("{close}")));
         assert!(faces.unclosed.iter().any(|f| f.contains("○(￣□￣○)")));

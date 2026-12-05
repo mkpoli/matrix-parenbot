@@ -102,6 +102,18 @@ const BASE_PAIRS: &[(char, char)] = &[
     ('⹙', '⹚'),
     ('⹛', '⹜'),
     ('﴾', '﴿'),
+    // Geometric corners and multi-line math bracket pieces
+    ('⌜', '⌝'),
+    ('⌞', '⌟'),
+    ('⎛', '⎞'),
+    ('⎜', '⎟'),
+    ('⎝', '⎠'),
+    ('⎡', '⎤'),
+    ('⎢', '⎥'),
+    ('⎣', '⎦'),
+    ('⎧', '⎫'),
+    ('⎨', '⎬'),
+    ('⎩', '⎭'),
 ];
 
 /// Options controlling how message text is preprocessed and matched.
