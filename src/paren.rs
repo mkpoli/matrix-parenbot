@@ -341,11 +341,13 @@ pub fn match_parens(text: &str, opts: &MatchOptions) -> MatchOutcome {
     let mut mismatched = false;
 
     for (idx, &ch) in chars.iter().enumerate() {
-        // Ignore right single quotation mark used as an English apostrophe (e.g. don’t).
+        // Ignore right single quotation mark used as an ASCII/Latin apostrophe (e.g. don’t).
+        // Using `is_ascii_alphabetic()` avoids swallowing closing quotes followed by CJK/Hangul
+        // particles such as `‘ら’의` or `‘word’의`.
         if ch == '’' {
-            let prev_alpha = idx > 0 && chars[idx - 1].is_alphabetic();
-            let next_alpha = idx + 1 < chars.len() && chars[idx + 1].is_alphabetic();
-            if prev_alpha && next_alpha {
+            let prev_ascii = idx > 0 && chars[idx - 1].is_ascii_alphabetic();
+            let next_ascii = idx + 1 < chars.len() && chars[idx + 1].is_ascii_alphabetic();
+            if prev_ascii && next_ascii {
                 continue;
             }
         }
@@ -502,6 +504,18 @@ mod tests {
                 closing: ")".into()
             }
         );
+        assert_eq!(match_parens("‘don’t’", &opts), MatchOutcome::Balanced);
+    }
+
+    #[test]
+    fn closes_curly_single_quotes_before_cjk_and_hangul_particles() {
+        let opts = MatchOptions::default();
+        assert_eq!(
+            match_parens("‘ら’의點이랑 ‘ぬ’의 첫 畵이 이어져 있어서 재미있네", &opts),
+            MatchOutcome::Balanced
+        );
+        assert_eq!(match_parens("‘word’의", &opts), MatchOutcome::Balanced);
+        assert_eq!(match_parens("‘字’的寫法", &opts), MatchOutcome::Balanced);
     }
 
     #[test]
